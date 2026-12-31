@@ -10,158 +10,233 @@
 Showing and hiding elements based on user actions (e.g., creating a dynamic to-do list).
 */
 
-(function () {
-  'use strict';
 
-  const navbar = document.getElementById('navbar');
-  const navToggle = document.getElementById('navToggle');
-  const navCollapse = document.getElementById('navbarNav');
-  const navLinks = Array.from(document.querySelectorAll('.click-scroll'));
-  const sections = navLinks
-    .map(link => document.querySelector(link.getAttribute('href')))
-    .filter(Boolean);
+const $ = selector => document.querySelector(selector);
+const $$ = selector => document.querySelectorAll(selector);
 
-  // Sticky navbar (replaces jQuery sticky plugin)
-  function handleSticky() {
-    const offset = 50; // matches .site-header height area
-    if (window.scrollY > offset) {
-      navbar.classList.add('sticky');
-    } else {
-      navbar.classList.remove('sticky');
+// Creates an element with some text and adds it inside a parent
+function create(tag, parent, text = '') {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  parent.appendChild(el);
+  return el;
+}
+
+/* ---------- Navigation ---------- */
+const navbar = $('#navbar');
+const menu = $('#navbarNav');
+const toggle = $('#navToggle');
+const navLinks = $$('.click-scroll');
+
+// Open / close the mobile menu
+function setMenu(open) {
+  menu.classList.toggle('open', open);
+  toggle.setAttribute('aria-expanded', open);
+}
+toggle.onclick = () => setMenu(!menu.classList.contains('open'));
+menu.querySelectorAll('a').forEach(link => link.onclick = () => setMenu(false));
+
+// Stop the sticky navbar from covering the top of each section
+$$('main section').forEach(s => s.style.scrollMarginTop = navbar.offsetHeight + 'px');
+
+// Sticky navbar and highlighting the current section
+window.onscroll = () => {
+  navbar.classList.toggle('sticky', window.scrollY > 50);
+
+  let current = navLinks[0];
+  navLinks.forEach(link => {
+    const section = $(link.getAttribute('href'));
+    if (section.getBoundingClientRect().top <= navbar.offsetHeight + 40) current = link;
+  });
+  navLinks.forEach(link => link.classList.toggle('active', link === current));
+};
+window.onscroll();
+
+/* ---------- Contact tabs (show / hide) ---------- */
+const tabs = $$('[data-tab-target]');
+tabs.forEach(tab => tab.onclick = () => {
+  tabs.forEach(other => {
+    const active = other === tab;
+    const pane = $(other.dataset.tabTarget);
+    other.classList.toggle('active', active);
+    other.setAttribute('aria-selected', active);
+    pane.classList.toggle('active', active);
+    pane.classList.toggle('show', active);
+  });
+});
+
+/* ---------- "My festival plan" (dynamic to-do list) ---------- */
+const scheduleBox = $('.schedule-section .col');
+
+const showButton = create('button', scheduleBox, 'Show my plan');
+showButton.type = 'button';
+showButton.className = 'btn custom-btn';
+showButton.style.marginTop = '24px';
+
+const plan = create('div', scheduleBox);
+plan.className = 'custom-form';
+plan.hidden = true;
+plan.style.cssText = 'max-width:500px; margin:24px auto 0; color:white';
+
+const count = create('p', plan);
+count.style.color = 'white';
+const planForm = create('form', plan);
+const planInput = create('input', planForm);
+planInput.className = 'form-control';
+planInput.placeholder = 'Add something to do, then press Enter';
+const list = create('ul', plan);
+list.style.cssText = 'list-style:none; padding:0';
+
+function showPlan(show) {
+  plan.hidden = !show;
+  showButton.textContent = show ? 'Hide my plan' : 'Show my plan';
+}
+showButton.onclick = () => showPlan(plan.hidden);
+
+function updateCount() {
+  count.textContent = `Things in your plan: ${list.children.length}`;
+}
+updateCount();
+
+function addToPlan(text) {
+  const item = create('li', list);
+  item.style.cssText = 'display:flex; justify-content:space-between; gap:12px; margin-bottom:8px';
+
+  const label = create('span', item, text);
+  label.style.cursor = 'pointer';
+  label.onclick = () => {   // click to mark as done
+    label.style.textDecoration = label.style.textDecoration ? '' : 'line-through';
+  };
+
+  const remove = create('button', item, 'Remove');
+  remove.type = 'button';
+  remove.onclick = () => {
+    item.remove();
+    updateCount();
+  };
+  updateCount();
+}
+
+planForm.onsubmit = event => {
+  event.preventDefault();
+  const text = planInput.value.trim();
+  if (text) addToPlan(text);
+  planInput.value = '';
+};
+
+// Click an event in the schedule to add it to the plan
+$$('.schedule-table td').forEach(cell => {
+  const title = cell.querySelector('h3');
+  if (!title) return;
+
+  cell.style.cursor = 'pointer';
+  cell.title = 'Click to add to your plan';
+  cell.onmouseover = () => cell.style.boxShadow = 'inset 0 0 0 4px #F8CB2E';
+  cell.onmouseout = () => cell.style.boxShadow = '';
+  cell.onclick = () => {
+    const day = cell.parentElement.querySelector('th').textContent;
+    addToPlan(`${day}: ${title.textContent}`);
+    showPlan(true);
+  };
+});
+
+/* ---------- Pricing ---------- */
+// Hover effect, and "Buy Ticket" pre-selects that ticket type
+$$('.pricing-thumb').forEach((card, index) => {
+  card.onmouseover = () => card.style.backgroundColor = 'white';
+  card.onmouseout = () => card.style.backgroundColor = '';
+  card.querySelector('a').onclick = () => {
+    $$('[name="TicketForm"]')[index].checked = true;
+    updateSummary();
+  };
+});
+
+/* ---------- Ticket form extras ---------- */
+const ticketForm = $('.ticket-form');
+const phone = $('#ticket-form-phone');
+const quantity = $('#ticket-form-number');
+
+phone.onfocus = () => { if (!phone.value) phone.value = '+355 '; };
+phone.onblur = () => { if (phone.value.trim() === '+355') phone.value = ''; };
+phone.oninput = () => { phone.value = phone.value.replace('+355 +355', '+355'); }; // avoid a doubled prefix
+
+// Live summary of the order
+const summary = create('p', ticketForm.querySelector('.ticket-form-body'));
+ticketForm.querySelector('.form-actions').before(summary);
+
+function updateSummary() {
+  const type = ticketForm.querySelector('[name="TicketForm"]:checked');
+  summary.textContent = type && quantity.value > 0
+    ? `Your order: ${quantity.value} x ${type.labels[0].textContent.trim()}`
+    : '';
+}
+ticketForm.oninput = updateSummary;
+
+/* ---------- Form validation ---------- */
+// Each rule returns true when the value is correct
+const isEmail = value => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+const rules = {
+  'contact-name': [v => v.length >= 2, 'Enter your full name'],
+  'contact-email': [isEmail, 'Enter a valid email, like name@example.com'],
+  'contact-company': [v => v !== '', 'Enter your company'],
+  'ticket-form-name': [v => v.length >= 2, 'Enter your full name'],
+  'ticket-form-email': [isEmail, 'Enter a valid email, like name@example.com'],
+  'ticket-form-phone': [v => v !== '' && phone.validity.valid, 'Enter a valid phone number'],   // uses the HTML pattern
+  'ticket-form-number': [v => Number.isInteger(Number(v)) && v >= 1 && v <= 10, 'Choose from 1 to 10 tickets']
+};
+
+// Shows or hides the red message under a field
+function showError(element, message) {
+  let error = element.nextElementSibling;
+  if (!error || !error.classList.contains('error')) {
+    error = document.createElement('small');
+    error.className = 'error';
+    error.style.cssText = 'display:block; color:#c01f27; margin:-16px 0 16px';
+    element.after(error);
+  }
+  error.textContent = message;
+  error.hidden = !message;
+}
+
+function checkField(field) {
+  const [isValid, message] = rules[field.id];
+  const ok = isValid(field.value.trim());
+  field.style.borderColor = ok ? '' : '#c01f27';
+  showError(field, ok ? '' : message);
+  return ok;
+}
+
+[$('.contact-form'), ticketForm].forEach(form => {
+  form.noValidate = true; // use our messages instead of the browser's
+  const fields = [...form.querySelectorAll('input, textarea')].filter(f => rules[f.id]);
+
+  // Once a field shows an error, re-check it while the person types
+  fields.forEach(field => field.addEventListener('input', () => {
+    if (field.style.borderColor) checkField(field);
+  }));
+
+  form.onsubmit = event => {
+    event.preventDefault();
+    // map (not every) so that all errors show at once
+    let valid = fields.map(checkField).every(Boolean);
+
+    if (form === ticketForm) {
+      const chosen = form.querySelector('[name="TicketForm"]:checked');
+      showError(form.querySelector('.ticket-type-row'), chosen ? '' : 'Choose a ticket type');
+      valid = valid && chosen !== null;
     }
-  }
-  window.addEventListener('scroll', handleSticky, { passive: true });
-  handleSticky();
+    if (!valid) return;
 
-  // Mobile menu toggle (replaces Bootstrap collapse)
-  if (navToggle && navCollapse) {
-    navToggle.addEventListener('click', function () {
-      const isOpen = navCollapse.classList.toggle('open');
-      navToggle.setAttribute('aria-expanded', String(isOpen));
-    });
-
-    // Close menu when clicking a nav link
-    navCollapse.querySelectorAll('a').forEach(function (link) {
-      link.addEventListener('click', function () {
-        if (window.innerWidth < 992) {
-          navCollapse.classList.remove('open');
-          navToggle.setAttribute('aria-expanded', 'false');
-        }
-      });
-    });
-
-    // Reset menu state when resizing to desktop
-    window.addEventListener('resize', function () {
-      if (window.innerWidth >= 992) {
-        navCollapse.classList.remove('open');
-        navToggle.setAttribute('aria-expanded', 'false');
-      }
-    });
-  }
-
-  // Smooth scroll with navbar offset (replaces custom.js smoothscroll)
-  function getNavHeight() {
-    return navbar.offsetHeight || 80;
-  }
-
-  function smoothScrollTo(target) {
-    const el = typeof target === 'string' ? document.querySelector(target) : target;
-    if (!el) return;
-    const top = el.getBoundingClientRect().top + window.pageYOffset - getNavHeight();
-    window.scrollTo({ top: Math.max(top, 0), behavior: 'smooth' });
-  }
-
-  document.querySelectorAll('a[href^="#"]').forEach(function (link) {
-    link.addEventListener('click', function (e) {
-      const href = this.getAttribute('href');
-      if (!href || href === '#') return;
-      const target = document.querySelector(href);
-      if (target) {
-        e.preventDefault();
-        smoothScrollTo(target);
-        // Update hash without jump
-        history.pushState(null, '', href);
-      }
-    });
-  });
-
-  // Active link on scroll (replaces click-scroll.js)
-  function updateActiveLink() {
-    const scrollPos = window.scrollY + getNavHeight() + 40;
-    let currentIndex = 0;
-    sections.forEach(function (section, index) {
-      if (section.offsetTop <= scrollPos) currentIndex = index;
-    });
-    navLinks.forEach(function (link, index) {
-      link.classList.toggle('active', index === currentIndex);
-    });
-  }
-  window.addEventListener('scroll', updateActiveLink, { passive: true });
-  window.addEventListener('load', updateActiveLink);
-  updateActiveLink();
-
-  // Tabs (replaces Bootstrap tabs)
-  const tabButtons = Array.from(document.querySelectorAll('[data-tab-target]'));
-  const tabPanes = Array.from(document.querySelectorAll('.tab-pane'));
-
-  function activateTab(button) {
-    const targetSelector = button.getAttribute('data-tab-target');
-    const target = document.querySelector(targetSelector);
-    if (!target) return;
-
-    tabButtons.forEach(function (btn) {
-      const isActive = btn === button;
-      btn.classList.toggle('active', isActive);
-      btn.setAttribute('aria-selected', String(isActive));
-      btn.setAttribute('tabindex', isActive ? '0' : '-1');
-    });
-
-    tabPanes.forEach(function (pane) {
-      const isActive = pane === target;
-      pane.classList.toggle('active', isActive);
-      pane.classList.toggle('show', isActive);
-    });
-  }
-
-  tabButtons.forEach(function (button) {
-    button.addEventListener('click', function () { activateTab(button); });
-    button.addEventListener('keydown', function (e) {
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-      e.preventDefault();
-      const current = tabButtons.indexOf(button);
-      const nextIndex = e.key === 'ArrowRight'
-        ? (current + 1) % tabButtons.length
-        : (current - 1 + tabButtons.length) % tabButtons.length;
-      tabButtons[nextIndex].focus();
-      activateTab(tabButtons[nextIndex]);
-    });
-  });
-
-  // Ticket phone: prefill +355
-  const phoneInput = document.getElementById('ticket-form-phone');
-  if (phoneInput) {
-    phoneInput.addEventListener('focus', function () {
-      if (!this.value) this.value = '+355 ';
-    });
-    phoneInput.addEventListener('blur', function () {
-      if (this.value.trim() === '+355') this.value = '';
-    });
-  }
-
-  // Simple demo submit handler (keeps page static-friendly)
-  document.querySelectorAll('form').forEach(function (form) {
-    form.addEventListener('submit', function (e) {
-      e.preventDefault();
-      const btn = form.querySelector('button[type="submit"]');
-      if (!btn) return;
-      const original = btn.textContent;
-      btn.textContent = 'Sent!';
-      btn.disabled = true;
-      setTimeout(function () {
-        btn.textContent = original;
-        btn.disabled = false;
-        form.reset();
-      }, 1200);
-    });
-  });
-})();
+    // Demo only: nothing is really sent
+    const button = form.querySelector('[type="submit"]');
+    const original = button.textContent;
+    button.textContent = 'Sent!';
+    button.disabled = true;
+    setTimeout(() => {
+      button.textContent = original;
+      button.disabled = false;
+      form.reset();
+      updateSummary();
+    }, 1200);
+  };
+});

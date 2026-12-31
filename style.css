@@ -1,6 +1,9 @@
 /* TODO:
 ****CSS
+pseudo-classes (:not)
 
+
+DONE:
 Proper management of style priorities.
 
 -background 
@@ -9,8 +12,9 @@ Proper management of style priorities.
 -padding 
 -font 
 -text-align
--pseudo-classes (:first-child, :not, :hover)
+-pseudo-classes (:first-child, :hover)
 -pseudo-elements (::before, ::after)
+
 */
 
 
